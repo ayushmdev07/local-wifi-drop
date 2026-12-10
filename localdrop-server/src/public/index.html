@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Local Wi-Fi Drop — PC Deck</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #0F172A; color: #F8FAFC; min-height: 100vh; display: flex; justify-content: center; padding: 32px 16px; }
+    .container { width: 100%; max-width: 680px; display: flex; flex-direction: column; gap: 20px; }
+    .header { display: flex; justify-content: space-between; align-items: center; background: #1E293B; padding: 16px 20px; border-radius: 14px; border: 1px solid #334155; }
+    .status { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: #EF4444; }
+    .dot.connected { background: #22C55E; }
+    .token-badge { background: #0F172A; color: #38BDF8; padding: 6px 12px; border-radius: 8px; font-family: monospace; font-size: 14px; border: 1px solid #334155; }
+    .drop-zone { background: #1E293B; border: 2px dashed #38BDF8; border-radius: 16px; padding: 40px 20px; text-align: center; cursor: pointer; transition: 0.2s; }
+    .drop-zone.dragover { background: rgba(56, 189, 248, 0.12); transform: scale(1.01); }
+    .drop-zone h3 { font-size: 18px; margin-bottom: 6px; }
+    .drop-zone p { color: #94A3B8; font-size: 14px; }
+    .text-box { display: flex; gap: 10px; }
+    .text-box input { flex: 1; background: #1E293B; border: 1px solid #334155; color: #F8FAFC; padding: 12px 16px; border-radius: 12px; font-size: 14px; outline: none; }
+    .text-box input:focus { border-color: #38BDF8; }
+    .btn { background: #38BDF8; color: #0F172A; border: none; padding: 12px 20px; border-radius: 12px; font-weight: 700; cursor: pointer; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .feed { display: flex; flex-direction: column; gap: 12px; }
+    .card { background: #1E293B; border: 1px solid #334155; border-radius: 12px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .card-meta { font-size: 12px; color: #94A3B8; margin-bottom: 4px; }
+    .card-title { font-size: 14px; word-break: break-all; }
+    .progress-bar { height: 6px; background: #0F172A; border-radius: 3px; overflow: hidden; display: none; }
+    .progress-fill { height: 100%; width: 0%; background: #38BDF8; transition: width 0.15s; }
+  </style>
+</head>
+<body>
+ <div class="container">
+    <div class="header">
+      <div class="status">
+        <span id="statusDot" class="dot"></span>
+        <span id="statusText">Connecting...</span>
+      </div>
+      <div id="tokenBadge" class="token-badge">Token: ------</div>
+      <button id="toggleQrBtn" class="btn" style="padding:6px 12px;font-size:13px;white-space:nowrap;">Show QR</button>
+    </div>
+
+    <div id="qrBox" style="display:none;background:#1E293B;border:1px solid #334155;border-radius:14px;padding:16px;text-align:center;">
+      <img id="qrImage" alt="Pairing QR" style="border-radius:10px;background:#fff;padding:8px;" />
+      <p style="color:#94A3B8;font-size:13px;margin-top:8px;">Scan with Local Wi-Fi Drop app</p>
+    </div>
+
+    <div id="dropZone" class="drop-zone">
+      <h3>Drop files here to send to Phone</h3>
+      <p>or click to browse from Windows Explorer</p>
+      <input id="fileInput" type="file" hidden />
+    </div>
+
+    <div id="progressBar" class="progress-bar">
+      <div id="progressFill" class="progress-fill"></div>
+    </div>
+
+    <div class="text-box">
+      <input id="textInput" type="text" placeholder="Type or paste a link/text to send to phone..." />
+      <button id="sendTextBtn" class="btn">Send</button>
+    </div>
+
+    <div id="feed" class="feed"></div>
+  </div>
+
+  <script>
+    let sessionToken = '';
+    let socket = null;
+
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const tokenBadge = document.getElementById('tokenBadge');
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const progressBar = document.getElementById('progressBar');
+    const progressFill = document.getElementById('progressFill');
+    const textInput = document.getElementById('textInput');
+    const sendTextBtn = document.getElementById('sendTextBtn');
+    const feed = document.getElementById('feed');
+
+    async function init() {
+      const res = await fetch('/api/local-config');
+
+      const qrBox = document.getElementById('qrBox');
+      const qrImage = document.getElementById('qrImage');
+      const toggleQrBtn = document.getElementById('toggleQrBtn');
+
+      if (!res.ok) {
+        statusText.textContent = 'Open this page on localhost (PC only)';
+        return;
+      }
+      const config = await res.json();
+      sessionToken = config.token;
+      tokenBadge.textContent = `Token: ${sessionToken}`;
+
+      qrImage.src = config.qrDataUrl;
+      toggleQrBtn.onclick = () => {
+        const isHidden = qrBox.style.display === 'none';
+        qrBox.style.display = isHidden ? 'block' : 'none';
+        toggleQrBtn.textContent = isHidden ? 'Hide QR' : 'Show QR';
+      };
+
+      socket = io({ auth: { token: sessionToken } });
+
+      socket.on('connect', () => {
+        statusDot.classList.add('connected');
+        statusText.textContent = `Live on ${config.serverUrl.replace('http://', '')}`;
+      });
+
+      socket.on('disconnect', () => {
+        statusDot.classList.remove('connected');
+        statusText.textContent = 'Disconnected';
+      });
+
+      socket.on('history:init', (items) => {
+        feed.innerHTML = '';
+        items.forEach(renderItem);
+      });
+
+      socket.on('drop:new', (item) => {
+        renderItem(item, true);
+      });
+
+      socket.on('history:cleared', () => {
+        feed.innerHTML = '';
+      });
+    }
+
+    function renderItem(item, prepend = false) {
+      const card = document.createElement('div');
+      card.className = 'card';
+      const senderLabel = item.sender === 'pc' ? 'From PC' : 'From Phone';
+      const time = new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+      if (item.type === 'file') {
+        const downloadUrl = `${item.downloadPath}?token=${encodeURIComponent(sessionToken)}`;
+        card.innerHTML = `
+          <div>
+            <div class="card-meta">${senderLabel} • ${time}</div>
+            <div class="card-title">📄 ${item.originalName}</div>
+          </div>
+          <a class="btn" style="text-decoration:none;padding:8px 14px;font-size:13px;" href="${downloadUrl}">Save</a>
+        `;
+      } else {
+        card.innerHTML = `
+          <div>
+            <div class="card-meta">${senderLabel} • ${time}</div>
+            <div class="card-title">${item.content}</div>
+          </div>
+        `;
+      }
+
+      if (prepend) {
+        feed.prepend(card);
+      } else {
+        feed.appendChild(card);
+      }
+    }
+
+    function uploadFile(file) {
+      if (!file || !sessionToken) return;
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('sender', 'pc');
+
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/upload');
+      xhr.setRequestHeader('x-session-token', sessionToken);
+
+      progressBar.style.display = 'block';
+      progressFill.style.width = '0%';
+
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) {
+          progressFill.style.width = `${Math.round((event.loaded / event.total) * 100)}%`;
+        }
+      };
+
+      xhr.onload = () => {
+        progressBar.style.display = 'none';
+      };
+
+      xhr.send(formData);
+    }
+
+    dropZone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => uploadFile(e.target.files[0]));
+
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('dragover');
+    });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      if (e.dataTransfer.files.length) uploadFile(e.dataTransfer.files[0]);
+    });
+
+    function sendText() {
+      const content = textInput.value.trim();
+      if (!content || !socket) return;
+      socket.emit('clipboard:send', { content, sender: 'pc' }, (res) => {
+        if (res?.ok) textInput.value = '';
+      });
+    }
+
+    sendTextBtn.addEventListener('click', sendText);
+    textInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') sendText();
+    });
+
+    init();
+  </script>
+</body>
+</html>
