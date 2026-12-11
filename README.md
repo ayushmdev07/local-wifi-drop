@@ -1,5 +1,7 @@
 # Local Wi-Fi Drop
 
+[![Download APK](https://img.shields.io/badge/Download-Android_APK_(v1.0.0)-22C55E?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ayushmdev07/local-wifi-drop/releases/latest/download/Local-WiFi-Drop-v1.0.0-arm64.apk)
+
 **Local Wi-Fi Drop** is a fast, private, local-network (LAN) utility for transferring files, images, links, and clipboard text between your **Windows PC** and **Android phone** over Wi-Fi.
 
 Everything stays on your local router—no cloud uploads, no cables, no file-size limits from messaging apps, and no internet connection required.
@@ -48,14 +50,13 @@ local-wifi-drop/
 ### Step 1: Get the PC Server
 1. Download this repository as a ZIP (click **Code → Download ZIP**) and extract it anywhere on your PC, **or** clone it:
    ```powershell
-   git clone https://github.com/YOUR_USERNAME/local-wifi-drop.git
+   git clone [https://github.com/ayushmdev07/local-wifi-drop.git](https://github.com/ayushmdev07/local-wifi-drop.git)
    ```
 2. You do **not** need to run `npm install` manually if you use `Start-LocalDrop.bat`—it handles first-time setup automatically.
 
 ### Step 2: Install the Android App
-1. Go to the **[Releases](../../releases)** page of this repository.
-2. Download the latest `.apk` file (e.g., `Local-WiFi-Drop-v1.0.0.apk`) onto your Android phone.
-3. Tap the downloaded APK and allow **Install from unknown sources** if prompted.
+1. Download the latest Android APK directly: **[Local-WiFi-Drop-v1.0.0-arm64.apk](https://github.com/ayushmdev07/local-wifi-drop/releases/latest/download/Local-WiFi-Drop-v1.0.0-arm64.apk)** (or browse all versions on the **[Releases](https://github.com/ayushmdev07/local-wifi-drop/releases)** page).
+2. Tap the downloaded `.apk` file on your Android phone and allow **Install from unknown sources** if prompted.
 
 ---
 
